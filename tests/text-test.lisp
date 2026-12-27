@@ -263,17 +263,22 @@
   (ok (equal text (redact-text text))))
 
 (deftest redact-text-is-linear
-  ;; each of these made a scan start over at every character
-  (dolist (unit '("," "\\" "\\\"" "password=," "a://b:c/" "password " "\"password\" " "["
-                  "--password " ":password " "(" "|" "<a " "<a b='" "<a>" "<!-- " "<token/>" "a%3D"
-                  "token%3D%26" "-u a " "bearer " "'" ":password '" "tokens=1 " "tokens: [" "(\"password\" x " "tokens: [1 "))
-    (let ((text (with-output-to-string (out)
-                  (write-string "password=" out)
-                  (loop repeat (floor 200000 (length unit)) do (write-string unit out))
-                  (write-string "x" out)))
-          (start (get-internal-real-time)))
-      (redact-text text)
-      (redact-text (subseq text 9))
-      (ok (< (- (get-internal-real-time) start) (* 10 internal-time-units-per-second))
-          unit))))
+  ;; each of these made a scan start over at every character. Growth, not
+  ;; seconds: a slow machine passes, 4 times the text in 16 times the time fails
+  (flet ((seconds (unit length)
+           (let ((text (with-output-to-string (out)
+                         (write-string "password=" out)
+                         (loop repeat (floor length (length unit)) do (write-string unit out))
+                         (write-string "x" out)))
+                 (start (get-internal-real-time)))
+             (redact-text text)
+             (redact-text (subseq text 9))
+             (/ (- (get-internal-real-time) start) internal-time-units-per-second))))
+    (dolist (unit '("," "\\" "\\\"" "password=," "a://b:c/" "password " "\"password\" " "["
+                    "--password " ":password " "(" "|" "<a " "<a b='" "<a>" "<!-- " "<token/>" "a%3D"
+                    "token%3D%26" "-u a " "bearer " "'" ":password '" "tokens=1 " "tokens: [" "(\"password\" x " "tokens: [1 "))
+      (let ((short (seconds unit 25000))
+            (long (seconds unit 100000)))
+        (ok (< long (* 9 (max short 1/10)))
+            (format nil "~a: ~,2f s, then ~,2f s" unit short long))))))
 
